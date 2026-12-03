@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<settlementBatch>
+    <batchId>BATCH-2026-001</batchId>
+    <tenantId>tenant-alpha</tenantId>
+    <targetStorageBucket>corp-alpha-settlement-archive</targetStorageBucket>
+    <transactions>
+        <transaction>
+            <id>tx-1002</id>
+            <fromAccount>acc-1001</fromAccount>
+            <toAccount>acc-9999</toAccount>
+            <amount>3200.50</amount>
+            <currency>USD</currency>
+            <status>AUTHORIZED</status>
+        </transaction>
+    </transactions>
+</settlementBatch>

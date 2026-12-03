@@ -1,0 +1,101 @@
+version: '3.8'
+
+services:
+  # =========================================================================
+  # Database: PostgreSQL 15 with Double-Entry Ledger Schema & Seed Data
+  # =========================================================================
+  postgres:
+    image: postgres:15-alpine
+    container_name: fintech-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: fintech_db
+      POSTGRES_USER: fintech_user
+      POSTGRES_PASSWORD: fintech_secure_pass_2026
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./seed_data/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fintech_user -d fintech_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # =========================================================================
+  # Cache & Asynchronous Job Queue: Redis 7
+  # =========================================================================
+  redis:
+    image: redis:7-alpine
+    container_name: fintech-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # =========================================================================
+  # Modern API Tier: Python 3.11 FastAPI (Port 8000)
+  # =========================================================================
+  modern-api:
+    build:
+      context: ./modern_api
+      dockerfile: Dockerfile
+    container_name: fintech-modern-api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://fintech_user:fintech_secure_pass_2026@postgres:5432/fintech_db
+      REDIS_URL: redis://redis:6379/0
+      LEGACY_SERVICE_URL: http://legacy-ledger:8080
+      INTERNAL_SERVICE_SECRET: fintech-legacy-internal-auth-key-secret-2026
+      EXPORT_STORAGE_DIR: /var/data/exports
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./seed_data/sample_exports:/var/data/exports:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # =========================================================================
+  # Legacy Core Settlement Tier: Java 17 Spring Boot (Port 8080)
+  # =========================================================================
+  legacy-ledger:
+    build:
+      context: ./legacy_ledger
+      dockerfile: Dockerfile
+    container_name: fintech-legacy-ledger
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: jdbc:postgresql://postgres:5432/fintech_db
+      DB_USER: fintech_user
+      DB_PASSWORD: fintech_secure_pass_2026
+      INTERNAL_SERVICE_SECRET: fintech-legacy-internal-auth-key-secret-2026
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # =========================================================================
+  # Frontend UI Tier: React 18 + TypeScript + Tailwind (Port 3000)
+  # =========================================================================
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: fintech-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - modern-api
+
+volumes:
+  pgdata:
